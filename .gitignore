@@ -1,0 +1,11 @@
+# Claude Code files
+.claude/
+
+# OS files
+.DS_Store
+
+# Output files
+*.png
+
+# CSV data files
+*.csv

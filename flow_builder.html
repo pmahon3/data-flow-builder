@@ -1,0 +1,2492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Data Flow Builder</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      background: #0b1020;
+      color: #e9eef6;
+    }
+    header {
+      padding: 16px 20px;
+      border-bottom: 1px solid #1e2a4a;
+      background: #0f1530;
+    }
+    header h1 {
+      font-size: 20px;
+      margin: 0;
+      font-weight: 600;
+    }
+    header p {
+      margin: 4px 0 0 0;
+      font-size: 13px;
+      color: #90a3ff;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 0;
+      height: calc(100vh - 80px);
+    }
+    .sidebar {
+      background: #0f1635;
+      border-right: 1px solid #1e2a4a;
+      overflow-y: auto;
+      padding: 16px;
+    }
+    .canvas {
+      background: #0b1020;
+      position: relative;
+      overflow: hidden;
+    }
+    .section {
+      margin-bottom: 20px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid #1e2a4a;
+    }
+    .section:last-child { border-bottom: none; }
+    .section h2 {
+      font-size: 15px;
+      margin: 0 0 12px 0;
+      color: #cdd8ff;
+      font-weight: 600;
+    }
+    label {
+      display: block;
+      font-size: 12px;
+      color: #b9c4ff;
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+    input, select, button {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #263462;
+      background: #0b1330;
+      color: #e9eef6;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: #3657ff;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 600;
+      transition: all 0.2s;
+    }
+    button:hover {
+      transform: translateY(-1px);
+    }
+    button.primary {
+      background: #3657ff;
+      border-color: #3657ff;
+      color: white;
+    }
+    button.primary:hover {
+      background: #4565ff;
+    }
+    button.secondary {
+      background: #1a2444;
+      border-color: #2b3b6b;
+    }
+    button.secondary:hover {
+      background: #1f2a50;
+    }
+    button.danger {
+      background: #3a1c1f;
+      border-color: #5a2c2f;
+      color: #ff7b86;
+    }
+    button.danger:hover {
+      background: #4a2c2f;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .item {
+      background: #0b1330;
+      border: 1px solid #1e2a4a;
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 8px;
+      font-size: 12px;
+      position: relative;
+    }
+    .item .title {
+      font-weight: 600;
+      color: #cdd8ff;
+      margin-bottom: 4px;
+    }
+    .item .meta {
+      color: #90a3ff;
+      font-size: 11px;
+    }
+    .item .actions {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      display: flex;
+      gap: 4px;
+    }
+    .item .actions button {
+      width: auto;
+      padding: 4px 8px;
+      margin: 0;
+      font-size: 11px;
+    }
+    .subnode {
+      margin-top: 6px;
+      padding: 6px;
+      background: #0a0f28;
+      border-radius: 6px;
+      border-left: 2px solid #3657ff;
+    }
+    .subnode .title {
+      font-size: 11px;
+      font-weight: 500;
+      color: #b9c4ff;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      margin-right: 6px;
+    }
+    .badge.storage {
+      background: #1a3d1a;
+      color: #67f2a2;
+      border: 1px solid #2d5a2d;
+    }
+    .badge.service {
+      background: #1a2a4d;
+      color: #7da2ff;
+      border: 1px solid #2a3a6d;
+    }
+    .empty {
+      text-align: center;
+      color: #667;
+      padding: 20px;
+      font-size: 13px;
+    }
+    #diagram {
+      width: 100%;
+      height: 100%;
+    }
+    .node {
+      cursor: move;
+    }
+    .node circle.main-circle {
+      fill: rgba(42, 58, 106, 0.15);
+      stroke: #4a5a8a;
+      stroke-width: 2px;
+      stroke-dasharray: 4, 4;
+      transition: all 0.2s;
+    }
+    .node.storage circle.main-circle {
+      fill: rgba(45, 90, 45, 0.15);
+      stroke: #4d7a4d;
+    }
+    .node.service circle.main-circle {
+      fill: rgba(42, 58, 106, 0.15);
+      stroke: #4a5a8a;
+    }
+    .node.drop-target circle.main-circle {
+      stroke: #3657ff;
+      stroke-width: 4px;
+      fill: rgba(54, 87, 255, 0.2);
+    }
+    .node text {
+      fill: #e9eef6;
+      font-size: 12px;
+      font-weight: 600;
+      pointer-events: none;
+    }
+    .subnode-circle {
+      cursor: grab;
+      pointer-events: all;
+    }
+    .subnode-circle:active {
+      cursor: grabbing;
+    }
+    .subnode-circle.dragging {
+      opacity: 0.5;
+    }
+    .subnode-circle circle {
+      fill: #2a3a6a;
+      stroke: #5a6a9a;
+      stroke-width: 2px;
+    }
+    .subnode-circle.storage circle {
+      fill: #2d5a2d;
+      stroke: #5d8a5d;
+    }
+    .subnode-circle text {
+      font-size: 9px;
+      fill: #e9eef6;
+      font-weight: 600;
+    }
+    .resize-handle {
+      cursor: nwse-resize;
+      pointer-events: all;
+    }
+    .resize-handle:hover {
+      fill: #5a7a9a;
+      stroke-width: 2px;
+    }
+    .link {
+      fill: none;
+      stroke: #4a5a8a;
+      stroke-width: 2px;
+      opacity: 0.6;
+    }
+    .link-label {
+      fill: #90a3ff;
+      font-size: 11px;
+      text-anchor: middle;
+    }
+    .arrow {
+      fill: #4a5a8a;
+    }
+    /* Modal styles */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(11, 16, 32, 0.9);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.active {
+      display: flex;
+    }
+    .modal {
+      background: #0f1635;
+      border: 1px solid #1e2a4a;
+      border-radius: 12px;
+      padding: 24px;
+      max-width: 500px;
+      width: 90%;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .modal h3 {
+      margin: 0 0 20px 0;
+      font-size: 18px;
+      color: #cdd8ff;
+      font-weight: 600;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 12px;
+      margin-top: 20px;
+    }
+    .modal-actions button {
+      flex: 1;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Data Flow Builder</h1>
+    <p>Create nodes and flows visually, then export to CSV or JSON</p>
+  </header>
+
+  <main>
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <!-- Node Creation -->
+      <div class="section">
+        <h2>1. Add Nodes</h2>
+        <label>Node Name</label>
+        <input id="nodeName" type="text" placeholder="e.g., Warehouse" />
+
+        <label>Type</label>
+        <select id="nodeType">
+          <option value="storage">Storage</option>
+          <option value="service">Service</option>
+        </select>
+
+        <label>Tag (optional)</label>
+        <input id="nodeTag" type="text" placeholder="e.g., production, staging" />
+
+        <div class="row">
+          <div>
+            <label>Capacity</label>
+            <input id="nodeCapacity" type="number" placeholder="Optional" />
+          </div>
+          <div>
+            <label>Unit</label>
+            <select id="nodeCapacityUnit">
+              <option value="1">MB</option>
+              <option value="1024">GB</option>
+              <option value="1048576" selected>TB</option>
+              <option value="1073741824">PB</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div>
+            <label>Used</label>
+            <input id="nodeUsed" type="number" placeholder="0" value="0" />
+          </div>
+          <div>
+            <label>Unit</label>
+            <select id="nodeUsedUnit">
+              <option value="1">MB</option>
+              <option value="1024">GB</option>
+              <option value="1048576" selected>TB</option>
+              <option value="1073741824">PB</option>
+            </select>
+          </div>
+        </div>
+
+        <button id="btnAddNode" class="primary">Add Node</button>
+
+        <div id="nodesList"></div>
+      </div>
+
+      <!-- Flow Creation -->
+      <div class="section">
+        <h2>2. Add Flows</h2>
+        <label>Source</label>
+        <select id="flowSource">
+          <option value="">Select source...</option>
+        </select>
+
+        <label>Target</label>
+        <select id="flowTarget">
+          <option value="">Select target...</option>
+        </select>
+
+        <div class="row">
+          <div>
+            <label>Data Volume</label>
+            <input id="flowVolume" type="number" placeholder="e.g., 120" step="0.01" />
+          </div>
+          <div>
+            <label>Unit</label>
+            <select id="flowVolumeUnit">
+              <option value="1">MB</option>
+              <option value="1024" selected>GB</option>
+              <option value="1048576">TB</option>
+              <option value="1073741824">PB</option>
+            </select>
+          </div>
+        </div>
+
+        <label>Flow Tag (optional)</label>
+        <input id="flowTag" type="text" placeholder="e.g., etl, backup, delete" />
+
+        <label>Period Start</label>
+        <input id="flowPeriodStart" type="datetime-local" />
+
+        <label>Period End</label>
+        <input id="flowPeriodEnd" type="datetime-local" />
+
+        <div class="row">
+          <div>
+            <label>Replication</label>
+            <input id="flowReplication" type="number" value="1" step="0.1" />
+          </div>
+          <div>
+            <label>Write Amp</label>
+            <input id="flowWriteAmp" type="number" value="1" step="0.1" />
+          </div>
+        </div>
+
+        <button id="btnAddFlow" class="primary">Add Flow</button>
+
+        <div id="flowsList"></div>
+      </div>
+
+      <!-- Time Filter -->
+      <div class="section">
+        <h2>3. Time Filter</h2>
+        <label>Filter flows by time period</label>
+
+        <label>From</label>
+        <input id="filterTimeStart" type="datetime-local" />
+
+        <label>To</label>
+        <input id="filterTimeEnd" type="datetime-local" />
+
+        <div class="row">
+          <button id="btnApplyTimeFilter" class="primary">Apply Filter</button>
+          <button id="btnClearTimeFilter" class="secondary">Clear Filter</button>
+        </div>
+
+        <div id="timeFilterStatus" style="font-size: 11px; color: #90a3ff; margin-top: 8px;"></div>
+      </div>
+
+      <!-- Export -->
+      <div class="section">
+        <h2>4. Export / Import</h2>
+        <button id="btnExportCSV" class="secondary">Export CSV</button>
+        <button id="btnImportCSV" class="secondary">Import CSV</button>
+        <input id="importFlowsFile" type="file" accept=".csv" style="display:none" />
+        <input id="importNodesFile" type="file" accept=".csv" style="display:none" />
+
+        <button id="btnExportJSON" class="secondary">Export JSON</button>
+        <button id="btnImportJSON" class="secondary">Import JSON</button>
+        <input id="importJSONFile" type="file" accept=".json" style="display:none" />
+
+        <div class="row">
+          <button id="btnClear" class="danger">Clear All</button>
+          <button id="btnSample" class="secondary">Load Sample</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Canvas -->
+    <div class="canvas">
+      <div style="position: absolute; top: 16px; right: 16px; z-index: 100; display: flex; gap: 8px;">
+        <button id="btnToggleView" class="secondary" style="width: auto; padding: 8px 16px; margin: 0;">
+          Switch to Sankey
+        </button>
+      </div>
+      <svg id="diagram"></svg>
+      <div id="sankeyDiagram" style="display: none; width: 100%; height: 100%;"></div>
+      <div id="timelineDiagram" style="display: none; width: 100%; height: 100%; overflow: auto;"></div>
+    </div>
+  </main>
+
+  <!-- Modal for editing node -->
+  <div id="editNodeModal" class="modal-overlay">
+    <div class="modal">
+      <h3>Edit Node</h3>
+      <label>Node Name</label>
+      <input id="editNodeName" type="text" />
+
+      <label>Type</label>
+      <select id="editNodeType">
+        <option value="storage">Storage</option>
+        <option value="service">Service</option>
+      </select>
+
+      <label>Tag (optional)</label>
+      <input id="editNodeTag" type="text" placeholder="e.g., production, staging" />
+
+      <div class="row">
+        <div>
+          <label>Capacity</label>
+          <input id="editNodeCapacity" type="number" placeholder="Optional" />
+        </div>
+        <div>
+          <label>Unit</label>
+          <select id="editNodeCapacityUnit">
+            <option value="1">MB</option>
+            <option value="1024">GB</option>
+            <option value="1048576">TB</option>
+            <option value="1073741824">PB</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Used</label>
+          <input id="editNodeUsed" type="number" placeholder="0" />
+        </div>
+        <div>
+          <label>Unit</label>
+          <select id="editNodeUsedUnit">
+            <option value="1">MB</option>
+            <option value="1024">GB</option>
+            <option value="1048576">TB</option>
+            <option value="1073741824">PB</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="secondary" onclick="closeEditNodeModal()">Cancel</button>
+        <button class="primary" onclick="saveEditNode()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal for adding sub-node -->
+  <div id="addSubNodeModal" class="modal-overlay">
+    <div class="modal">
+      <h3>Add Sub-Node</h3>
+      <label>Sub-Node Name</label>
+      <input id="addSubNodeName" type="text" placeholder="e.g., shard_1, table_orders" />
+
+      <div class="row">
+        <div>
+          <label>Size</label>
+          <input id="addSubNodeSize" type="number" placeholder="0" value="0" />
+        </div>
+        <div>
+          <label>Unit</label>
+          <select id="addSubNodeSizeUnit">
+            <option value="1">MB</option>
+            <option value="1024">GB</option>
+            <option value="1048576">TB</option>
+            <option value="1073741824">PB</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="secondary" onclick="closeAddSubNodeModal()">Cancel</button>
+        <button class="primary" onclick="saveAddSubNode()">Add Sub-Node</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal for editing sub-node -->
+  <div id="editSubNodeModal" class="modal-overlay">
+    <div class="modal">
+      <h3>Edit Sub-Node</h3>
+      <label>Sub-Node Name</label>
+      <input id="editSubNodeName" type="text" />
+
+      <div class="row">
+        <div>
+          <label>Size</label>
+          <input id="editSubNodeSize" type="number" placeholder="0" />
+        </div>
+        <div>
+          <label>Unit</label>
+          <select id="editSubNodeSizeUnit">
+            <option value="1">MB</option>
+            <option value="1024">GB</option>
+            <option value="1048576">TB</option>
+            <option value="1073741824">PB</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button class="secondary" onclick="closeEditSubNodeModal()">Cancel</button>
+        <button class="primary" onclick="saveEditSubNode()">Save</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// State
+const state = {
+  nodes: [],
+  flows: [],
+  viewMode: 'node-link', // 'node-link', 'sankey', or 'timeline'
+  timeFilter: {
+    start: null,
+    end: null,
+    active: false
+  }
+};
+
+// Utility functions
+function formatSize(mb) {
+  if (mb >= 1073741824) return `${(mb / 1073741824).toFixed(2)} PB`;
+  if (mb >= 1048576) return `${(mb / 1048576).toFixed(2)} TB`;
+  if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+  return `${mb.toFixed(2)} MB`;
+}
+
+function downloadFile(filename, content, type = 'text/plain') {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function toCSV(header, rows) {
+  const esc = (v) => {
+    if (v === null || v === undefined) return "";
+    v = String(v);
+    if (/[",\n]/.test(v)) return '"' + v.replace(/"/g, '""') + '"';
+    return v;
+  };
+  const lines = [header.join(',')];
+  for (const r of rows) lines.push(header.map(h => esc(r[h] ?? "")).join(','));
+  return lines.join('\n');
+}
+
+// Node management
+function addNode() {
+  const name = document.getElementById('nodeName').value.trim();
+  const type = document.getElementById('nodeType').value;
+  const tag = document.getElementById('nodeTag').value.trim();
+  const capacityValue = parseFloat(document.getElementById('nodeCapacity').value);
+  const capacityUnit = parseFloat(document.getElementById('nodeCapacityUnit').value);
+  const usedValue = parseFloat(document.getElementById('nodeUsed').value) || 0;
+  const usedUnit = parseFloat(document.getElementById('nodeUsedUnit').value);
+
+  if (!name) {
+    alert('Please enter a node name');
+    return;
+  }
+
+  if (state.nodes.find(n => n.name === name)) {
+    alert('Node with this name already exists');
+    return;
+  }
+
+  // Convert to MB for internal storage
+  const capacity_mb = capacityValue ? capacityValue * capacityUnit : null;
+  const used_mb = usedValue * usedUnit;
+
+  state.nodes.push({
+    id: Date.now().toString(),
+    name,
+    type,
+    tag: tag || null,
+    capacity_mb: capacity_mb,
+    base_used_mb: used_mb,
+    x: Math.random() * 600 + 200,
+    y: Math.random() * 400 + 100,
+    subNodes: []
+  });
+
+  document.getElementById('nodeName').value = '';
+  document.getElementById('nodeTag').value = '';
+  document.getElementById('nodeCapacity').value = '';
+  document.getElementById('nodeUsed').value = '0';
+
+  updateUI();
+}
+
+// Modal state
+let currentEditNodeId = null;
+let currentAddSubNodeParentId = null;
+let currentEditSubNodeParentId = null;
+let currentEditSubNodeId = null;
+
+function addSubNode(parentId) {
+  currentAddSubNodeParentId = parentId;
+  document.getElementById('addSubNodeName').value = '';
+  document.getElementById('addSubNodeSize').value = '0';
+  document.getElementById('addSubNodeSizeUnit').value = '1048576'; // Default to TB
+  document.getElementById('addSubNodeModal').classList.add('active');
+}
+
+function closeAddSubNodeModal() {
+  document.getElementById('addSubNodeModal').classList.remove('active');
+  currentAddSubNodeParentId = null;
+}
+
+function saveAddSubNode() {
+  const parent = state.nodes.find(n => n.id === currentAddSubNodeParentId);
+  if (!parent) return;
+
+  const name = document.getElementById('addSubNodeName').value.trim();
+  if (!name) {
+    alert('Please enter a sub-node name');
+    return;
+  }
+
+  if (parent.subNodes.find(s => s.name === name)) {
+    alert('Sub-node with this name already exists');
+    return;
+  }
+
+  const sizeValue = parseFloat(document.getElementById('addSubNodeSize').value) || 0;
+  const sizeUnit = parseFloat(document.getElementById('addSubNodeSizeUnit').value);
+  const size_mb = sizeValue * sizeUnit;
+
+  parent.subNodes.push({
+    id: Date.now().toString(),
+    name: name,
+    size_mb: size_mb
+  });
+
+  closeAddSubNodeModal();
+  updateUI();
+}
+
+function editNode(id) {
+  const node = state.nodes.find(n => n.id === id);
+  if (!node) return;
+
+  currentEditNodeId = id;
+
+  // Pre-fill form with current values
+  document.getElementById('editNodeName').value = node.name;
+  document.getElementById('editNodeType').value = node.type;
+  document.getElementById('editNodeTag').value = node.tag || '';
+
+  // Convert capacity to TB for display
+  if (node.capacity_mb) {
+    const capacityTB = (node.capacity_mb / 1048576).toFixed(2);
+    document.getElementById('editNodeCapacity').value = capacityTB;
+    document.getElementById('editNodeCapacityUnit').value = '1048576'; // TB
+  } else {
+    document.getElementById('editNodeCapacity').value = '';
+    document.getElementById('editNodeCapacityUnit').value = '1048576';
+  }
+
+  // Convert used to TB for display
+  const usedTB = node.base_used_mb ? (node.base_used_mb / 1048576).toFixed(2) : '0';
+  document.getElementById('editNodeUsed').value = usedTB;
+  document.getElementById('editNodeUsedUnit').value = '1048576'; // TB
+
+  document.getElementById('editNodeModal').classList.add('active');
+}
+
+function closeEditNodeModal() {
+  document.getElementById('editNodeModal').classList.remove('active');
+  currentEditNodeId = null;
+}
+
+function saveEditNode() {
+  const node = state.nodes.find(n => n.id === currentEditNodeId);
+  if (!node) return;
+
+  const name = document.getElementById('editNodeName').value.trim();
+  if (!name) {
+    alert('Please enter a node name');
+    return;
+  }
+
+  // Check if name changed and if new name already exists
+  if (name !== node.name && state.nodes.find(n => n.name === name && n.id !== currentEditNodeId)) {
+    alert('Node with this name already exists');
+    return;
+  }
+
+  node.name = name;
+  node.type = document.getElementById('editNodeType').value;
+  node.tag = document.getElementById('editNodeTag').value.trim() || null;
+
+  const capacityValue = parseFloat(document.getElementById('editNodeCapacity').value);
+  const capacityUnit = parseFloat(document.getElementById('editNodeCapacityUnit').value);
+  node.capacity_mb = capacityValue ? capacityValue * capacityUnit : null;
+
+  const usedValue = parseFloat(document.getElementById('editNodeUsed').value) || 0;
+  const usedUnit = parseFloat(document.getElementById('editNodeUsedUnit').value);
+  node.base_used_mb = usedValue * usedUnit;
+
+  // Reset radius so it recalculates based on new capacity
+  node.radius = null;
+  delete node.manuallyResized;
+
+  closeEditNodeModal();
+  updateUI();
+}
+
+function deleteNode(id) {
+  state.nodes = state.nodes.filter(n => n.id !== id);
+  // Also delete flows connected to this node or any of its sub-nodes
+  state.flows = state.flows.filter(f => {
+    const sourceMatch = f.sourceId === id || f.sourceId.startsWith(id + ':');
+    const targetMatch = f.targetId === id || f.targetId.startsWith(id + ':');
+    return !sourceMatch && !targetMatch;
+  });
+  updateUI();
+}
+
+function editSubNode(parentId, subNodeId) {
+  const parent = state.nodes.find(n => n.id === parentId);
+  if (!parent) return;
+
+  const subNode = parent.subNodes.find(s => s.id === subNodeId);
+  if (!subNode) return;
+
+  currentEditSubNodeParentId = parentId;
+  currentEditSubNodeId = subNodeId;
+
+  // Pre-fill form with current values
+  document.getElementById('editSubNodeName').value = subNode.name;
+
+  // Convert size to TB for display
+  const sizeTB = subNode.size_mb ? (subNode.size_mb / 1048576).toFixed(2) : '0';
+  document.getElementById('editSubNodeSize').value = sizeTB;
+  document.getElementById('editSubNodeSizeUnit').value = '1048576'; // TB
+
+  document.getElementById('editSubNodeModal').classList.add('active');
+}
+
+function closeEditSubNodeModal() {
+  document.getElementById('editSubNodeModal').classList.remove('active');
+  currentEditSubNodeParentId = null;
+  currentEditSubNodeId = null;
+}
+
+function saveEditSubNode() {
+  const parent = state.nodes.find(n => n.id === currentEditSubNodeParentId);
+  if (!parent) return;
+
+  const subNode = parent.subNodes.find(s => s.id === currentEditSubNodeId);
+  if (!subNode) return;
+
+  const name = document.getElementById('editSubNodeName').value.trim();
+  if (!name) {
+    alert('Please enter a sub-node name');
+    return;
+  }
+
+  // Check if name changed and if new name already exists
+  if (name !== subNode.name && parent.subNodes.find(s => s.name === name && s.id !== currentEditSubNodeId)) {
+    alert('Sub-node with this name already exists');
+    return;
+  }
+
+  subNode.name = name;
+
+  const sizeValue = parseFloat(document.getElementById('editSubNodeSize').value) || 0;
+  const sizeUnit = parseFloat(document.getElementById('editSubNodeSizeUnit').value);
+  subNode.size_mb = sizeValue * sizeUnit;
+
+  closeEditSubNodeModal();
+  updateUI();
+}
+
+function deleteSubNode(parentId, subNodeId) {
+  const parent = state.nodes.find(n => n.id === parentId);
+  if (!parent) return;
+
+  parent.subNodes = parent.subNodes.filter(s => s.id !== subNodeId);
+
+  // Delete flows connected to this sub-node
+  const fullId = parentId + ':' + subNodeId;
+  state.flows = state.flows.filter(f => f.sourceId !== fullId && f.targetId !== fullId);
+
+  updateUI();
+}
+
+
+// Flow management
+function addFlow() {
+  const sourceValue = document.getElementById('flowSource').value;
+  const targetValue = document.getElementById('flowTarget').value;
+  const volumeValue = parseFloat(document.getElementById('flowVolume').value);
+  const volumeUnit = parseFloat(document.getElementById('flowVolumeUnit').value);
+  const tag = document.getElementById('flowTag').value.trim();
+  const periodStart = document.getElementById('flowPeriodStart').value;
+  const periodEnd = document.getElementById('flowPeriodEnd').value;
+  const replication = parseFloat(document.getElementById('flowReplication').value) || 1;
+  const writeAmp = parseFloat(document.getElementById('flowWriteAmp').value) || 1;
+
+  if (!sourceValue || !targetValue) {
+    alert('Please select source and target');
+    return;
+  }
+
+  if (!volumeValue || volumeValue <= 0) {
+    alert('Please enter a valid data volume');
+    return;
+  }
+
+  // Convert to GB for storage (since flows are traditionally in GB)
+  const gb = (volumeValue * volumeUnit) / 1024;
+
+  // Determine unit name for display
+  const unitNames = { 1: 'MB', 1024: 'GB', 1048576: 'TB', 1073741824: 'PB' };
+  const displayUnit = unitNames[volumeUnit] || 'GB';
+
+  // Parse source and target (format: "nodeId" or "nodeId:subNodeId")
+  const [sourceId, sourceSubId] = sourceValue.split(':');
+  const [targetId, targetSubId] = targetValue.split(':');
+
+  const sourceNode = state.nodes.find(n => n.id === sourceId);
+  const targetNode = state.nodes.find(n => n.id === targetId);
+
+  let sourceName = sourceNode.name;
+  let targetName = targetNode.name;
+  let sourceSubName = null;
+  let targetSubName = null;
+
+  if (sourceSubId) {
+    const subNode = sourceNode.subNodes.find(s => s.id === sourceSubId);
+    sourceSubName = subNode ? subNode.name : null;
+  }
+
+  if (targetSubId) {
+    const subNode = targetNode.subNodes.find(s => s.id === targetSubId);
+    targetSubName = subNode ? subNode.name : null;
+  }
+
+  // Convert datetime-local to ISO string, or use defaults
+  const periodStartISO = periodStart ? new Date(periodStart).toISOString() : new Date().toISOString();
+  const periodEndISO = periodEnd ? new Date(periodEnd).toISOString() : new Date(Date.now() + 3600000).toISOString();
+
+  state.flows.push({
+    id: Date.now().toString(),
+    sourceId: sourceValue,
+    targetId: targetValue,
+    source: sourceName,
+    target: targetName,
+    sub_source: sourceSubName,
+    sub_target: targetSubName,
+    gb_requested: gb,
+    volume_display: volumeValue,
+    unit_display: displayUnit,
+    flow_tag: tag,
+    period_start: periodStartISO,
+    period_end: periodEndISO,
+    replication_factor: replication,
+    write_amplification: writeAmp
+  });
+
+  document.getElementById('flowVolume').value = '';
+  document.getElementById('flowTag').value = '';
+  document.getElementById('flowPeriodStart').value = '';
+  document.getElementById('flowPeriodEnd').value = '';
+  document.getElementById('flowReplication').value = '1';
+  document.getElementById('flowWriteAmp').value = '1';
+
+  updateUI();
+}
+
+function deleteFlow(id) {
+  state.flows = state.flows.filter(f => f.id !== id);
+  updateUI();
+}
+
+// Export functions
+function exportCSV() {
+  // Export nodes - include sub-nodes as separate rows (all in MB)
+  const nodesHeader = ['node', 'sub_node', 'type', 'tag', 'capacity_mb', 'used_mb', 'base_timestamp'];
+  const nodesRows = [];
+
+  state.nodes.forEach(n => {
+    const baseUsed = n.base_used_mb || 0;
+    const subNodesUsed = n.subNodes.reduce((sum, s) => sum + (s.size_mb || 0), 0);
+    const totalUsed = baseUsed + subNodesUsed;
+
+    // Parent node row
+    nodesRows.push({
+      node: n.name,
+      sub_node: '',
+      type: n.type,
+      tag: n.tag || '',
+      capacity_mb: n.capacity_mb ?? '',
+      used_mb: totalUsed,
+      base_timestamp: new Date().toISOString()
+    });
+
+    // Sub-node rows
+    n.subNodes.forEach(s => {
+      nodesRows.push({
+        node: n.name,
+        sub_node: s.name,
+        type: n.type,
+        tag: n.tag || '',
+        capacity_mb: '',
+        used_mb: s.size_mb || 0,
+        base_timestamp: new Date().toISOString()
+      });
+    });
+  });
+
+  const nodesCSV = toCSV(nodesHeader, nodesRows);
+  downloadFile('nodes_storage.csv', nodesCSV, 'text/csv');
+
+  // Export flows
+  const flowsHeader = ['flow_tag', 'source', 'sub_source', 'target', 'sub_target', 'period_start', 'period_end', 'units', 'gb_requested', 'replication_factor', 'write_amplification'];
+  const flowsRows = state.flows.map(f => ({
+    flow_tag: f.flow_tag || '',
+    source: f.source,
+    sub_source: f.sub_source || '',
+    target: f.target,
+    sub_target: f.sub_target || '',
+    period_start: f.period_start || new Date().toISOString(),
+    period_end: f.period_end || new Date(Date.now() + 3600000).toISOString(),
+    units: 'GB',
+    gb_requested: f.gb_requested,
+    replication_factor: f.replication_factor || 1,
+    write_amplification: f.write_amplification || 1
+  }));
+  const flowsCSV = toCSV(flowsHeader, flowsRows);
+  downloadFile('flows.csv', flowsCSV, 'text/csv');
+}
+
+function exportJSON() {
+  // Create a unified JSON structure with nodes and flows
+  const exportData = {
+    version: '1.0',
+    exported: new Date().toISOString(),
+    nodes: state.nodes.map(n => ({
+      id: n.id,
+      name: n.name,
+      type: n.type,
+      tag: n.tag || null,
+      capacity_mb: n.capacity_mb,
+      base_used_mb: n.base_used_mb,
+      x: n.x,
+      y: n.y,
+      radius: n.radius || null,
+      manuallyResized: n.manuallyResized || false,
+      subNodes: n.subNodes.map(s => ({
+        id: s.id,
+        name: s.name,
+        size_mb: s.size_mb || 0
+      }))
+    })),
+    flows: state.flows.map(f => ({
+      id: f.id,
+      sourceId: f.sourceId,
+      targetId: f.targetId,
+      source: f.source,
+      target: f.target,
+      sub_source: f.sub_source || null,
+      sub_target: f.sub_target || null,
+      gb_requested: f.gb_requested,
+      volume_display: f.volume_display,
+      unit_display: f.unit_display,
+      flow_tag: f.flow_tag || null,
+      period_start: f.period_start,
+      period_end: f.period_end,
+      replication_factor: f.replication_factor || 1,
+      write_amplification: f.write_amplification || 1
+    }))
+  };
+
+  const json = JSON.stringify(exportData, null, 2);
+  downloadFile('data_flows.json', json, 'application/json');
+}
+
+function importJSON() {
+  document.getElementById('importJSONFile').click();
+}
+
+// Import JSON file
+document.getElementById('importJSONFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+
+    // Validate the data structure
+    if (!data.nodes || !data.flows) {
+      alert('Invalid JSON format. Expected "nodes" and "flows" properties.');
+      return;
+    }
+
+    // Ask user if they want to replace or merge
+    const replace = confirm(`Import ${data.nodes.length} nodes and ${data.flows.length} flows.\n\nClick OK to REPLACE all existing data, or Cancel to MERGE with existing data.`);
+
+    if (replace) {
+      state.nodes = data.nodes;
+      state.flows = data.flows;
+    } else {
+      // Merge - need to remap IDs to avoid conflicts
+      const nodeIdMap = new Map(); // old ID -> new ID
+
+      data.nodes.forEach(node => {
+        const oldId = node.id;
+        const newId = Date.now().toString() + '_' + Math.random().toString(36).substr(2, 9);
+        nodeIdMap.set(oldId, newId);
+
+        node.id = newId;
+        // Remap sub-node IDs too
+        node.subNodes.forEach(sub => {
+          const oldSubId = sub.id;
+          sub.id = Date.now().toString() + '_' + Math.random().toString(36).substr(2, 9);
+        });
+
+        state.nodes.push(node);
+      });
+
+      // Remap flow IDs and node references
+      data.flows.forEach(flow => {
+        const newFlowId = Date.now().toString() + '_' + Math.random().toString(36).substr(2, 9);
+        flow.id = newFlowId;
+
+        // Remap sourceId and targetId
+        const [sourceNodeId, sourceSubId] = flow.sourceId.split(':');
+        const newSourceNodeId = nodeIdMap.get(sourceNodeId) || sourceNodeId;
+        flow.sourceId = sourceSubId ? `${newSourceNodeId}:${sourceSubId}` : newSourceNodeId;
+
+        const [targetNodeId, targetSubId] = flow.targetId.split(':');
+        const newTargetNodeId = nodeIdMap.get(targetNodeId) || targetNodeId;
+        flow.targetId = targetSubId ? `${newTargetNodeId}:${targetSubId}` : newTargetNodeId;
+
+        state.flows.push(flow);
+      });
+    }
+
+    updateUI();
+    alert(`Successfully imported ${data.nodes.length} nodes and ${data.flows.length} flows`);
+  } catch (err) {
+    alert('Error importing JSON: ' + err.message);
+    console.error(err);
+  }
+
+  e.target.value = '';
+});
+
+function importCSV() {
+  // First ask which file to import
+  const choice = confirm('Click OK to import nodes CSV, or Cancel to import flows CSV');
+
+  if (choice) {
+    document.getElementById('importNodesFile').click();
+  } else {
+    document.getElementById('importFlowsFile').click();
+  }
+}
+
+// Import flows CSV
+document.getElementById('importFlowsFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    const lines = text.trim().split('\n');
+
+    if (lines.length < 2) {
+      alert('CSV file is empty or invalid');
+      return;
+    }
+
+    // Parse header
+    const header = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+
+    // Parse rows
+    const flows = [];
+    for (let i = 1; i < lines.length; i++) {
+      const values = parseCSVLine(lines[i]);
+      const row = {};
+      header.forEach((h, idx) => {
+        row[h] = values[idx] || '';
+      });
+
+      // Find source and target nodes
+      const sourceNode = state.nodes.find(n => n.name === row.source);
+      const targetNode = state.nodes.find(n => n.name === row.target);
+
+      if (!sourceNode || !targetNode) {
+        console.warn(`Skipping flow: source "${row.source}" or target "${row.target}" not found`);
+        continue;
+      }
+
+      // Build source/target IDs
+      let sourceId = sourceNode.id;
+      let targetId = targetNode.id;
+
+      if (row.sub_source) {
+        const subSource = sourceNode.subNodes.find(s => s.name === row.sub_source);
+        if (subSource) sourceId = `${sourceNode.id}:${subSource.id}`;
+      }
+
+      if (row.sub_target) {
+        const subTarget = targetNode.subNodes.find(s => s.name === row.sub_target);
+        if (subTarget) targetId = `${targetNode.id}:${subTarget.id}`;
+      }
+
+      const gbValue = parseFloat(row.gb_requested) || 0;
+
+      // Try to infer best display unit from GB value
+      let volumeDisplay, unitDisplay;
+      if (gbValue >= 1024 * 1024) {
+        // >= 1 PB, show in PB
+        volumeDisplay = gbValue / (1024 * 1024);
+        unitDisplay = 'PB';
+      } else if (gbValue >= 1024) {
+        // >= 1 TB, show in TB
+        volumeDisplay = gbValue / 1024;
+        unitDisplay = 'TB';
+      } else if (gbValue >= 1) {
+        // >= 1 GB, show in GB
+        volumeDisplay = gbValue;
+        unitDisplay = 'GB';
+      } else {
+        // < 1 GB, show in MB
+        volumeDisplay = gbValue * 1024;
+        unitDisplay = 'MB';
+      }
+
+      flows.push({
+        id: Date.now().toString() + '_' + i,
+        sourceId,
+        targetId,
+        source: row.source,
+        target: row.target,
+        sub_source: row.sub_source || null,
+        sub_target: row.sub_target || null,
+        gb_requested: gbValue,
+        volume_display: parseFloat(volumeDisplay.toFixed(2)),
+        unit_display: unitDisplay,
+        flow_tag: row.flow_tag || '',
+        period_start: row.period_start || new Date().toISOString(),
+        period_end: row.period_end || new Date(Date.now() + 3600000).toISOString(),
+        replication_factor: parseFloat(row.replication_factor) || 1,
+        write_amplification: parseFloat(row.write_amplification) || 1
+      });
+    }
+
+    if (flows.length === 0) {
+      alert('No valid flows found in CSV');
+      return;
+    }
+
+    // Add or replace flows
+    const replace = confirm(`Import ${flows.length} flows. Replace existing flows (OK) or append (Cancel)?`);
+    if (replace) {
+      state.flows = flows;
+    } else {
+      state.flows.push(...flows);
+    }
+
+    updateUI();
+    alert(`Successfully imported ${flows.length} flows`);
+  } catch (err) {
+    alert('Error importing flows CSV: ' + err.message);
+  }
+
+  e.target.value = '';
+});
+
+// Import nodes CSV
+document.getElementById('importNodesFile').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  try {
+    const text = await file.text();
+    const lines = text.trim().split('\n');
+
+    if (lines.length < 2) {
+      alert('CSV file is empty or invalid');
+      return;
+    }
+
+    // Parse header
+    const header = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+
+    // Parse rows and group by node
+    const nodeMap = new Map();
+
+    for (let i = 1; i < lines.length; i++) {
+      const values = parseCSVLine(lines[i]);
+      const row = {};
+      header.forEach((h, idx) => {
+        row[h] = values[idx] || '';
+      });
+
+      const nodeName = row.node;
+      const subNodeName = row.sub_node;
+
+      if (!nodeMap.has(nodeName)) {
+        nodeMap.set(nodeName, {
+          id: Date.now().toString() + '_' + i,
+          name: nodeName,
+          type: row.type || 'service',
+          tag: row.tag || null,
+          capacity_mb: row.capacity_mb ? parseFloat(row.capacity_mb) : null,
+          base_used_mb: subNodeName ? 0 : (parseFloat(row.used_mb) || 0),
+          x: Math.random() * 600 + 200,
+          y: Math.random() * 400 + 100,
+          subNodes: []
+        });
+      }
+
+      // If this row has a sub-node, add it
+      if (subNodeName) {
+        const node = nodeMap.get(nodeName);
+        node.subNodes.push({
+          id: Date.now().toString() + '_sub_' + i,
+          name: subNodeName,
+          size_mb: parseFloat(row.used_mb) || 0
+        });
+      }
+    }
+
+    const nodes = Array.from(nodeMap.values());
+
+    if (nodes.length === 0) {
+      alert('No valid nodes found in CSV');
+      return;
+    }
+
+    // Replace or append
+    const replace = confirm(`Import ${nodes.length} nodes. Replace existing nodes (OK) or append (Cancel)?`);
+    if (replace) {
+      state.nodes = nodes;
+      state.flows = []; // Clear flows when replacing nodes
+    } else {
+      state.nodes.push(...nodes);
+    }
+
+    updateUI();
+    alert(`Successfully imported ${nodes.length} nodes`);
+  } catch (err) {
+    alert('Error importing nodes CSV: ' + err.message);
+  }
+
+  e.target.value = '';
+});
+
+// Helper function to parse CSV line (handles quoted values)
+function parseCSVLine(line) {
+  const result = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+
+    if (char === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+
+  result.push(current.trim());
+  return result;
+}
+
+function clearAll() {
+  if (confirm('Clear all nodes and flows?')) {
+    state.nodes = [];
+    state.flows = [];
+    updateUI();
+  }
+}
+
+function loadSample() {
+  state.nodes = [
+    {
+      id: '1',
+      name: 'Landing',
+      type: 'service',
+      tag: 'ingestion',
+      capacity_mb: null,
+      base_used_mb: 0,
+      x: 200,
+      y: 300,
+      subNodes: []
+    },
+    {
+      id: '2',
+      name: 'Warehouse',
+      type: 'storage',
+      tag: 'production',
+      capacity_mb: 150000 * 1024, // 150 TB
+      base_used_mb: 60000 * 1024, // 60 TB
+      x: 500,
+      y: 300,
+      subNodes: [
+        { id: 's1', name: 'shard_1', size_mb: 25000 * 1024 }, // 25 TB
+        { id: 's2', name: 'shard_2', size_mb: 35000 * 1024 } // 35 TB
+      ]
+    },
+    {
+      id: '3',
+      name: 'Analytics',
+      type: 'service',
+      tag: 'query',
+      capacity_mb: null,
+      base_used_mb: 0,
+      x: 800,
+      y: 300,
+      subNodes: []
+    }
+  ];
+
+  const now = new Date().toISOString();
+  const oneHourLater = new Date(Date.now() + 3600000).toISOString();
+
+  state.flows = [
+    { id: '10', sourceId: '1', targetId: '2:s1', source: 'Landing', target: 'Warehouse', sub_source: null, sub_target: 'shard_1', gb_requested: 200, volume_display: 200, unit_display: 'GB', flow_tag: 'etl', period_start: now, period_end: oneHourLater, replication_factor: 3, write_amplification: 1.1 },
+    { id: '11', sourceId: '2:s2', targetId: '3', source: 'Warehouse', target: 'Analytics', sub_source: 'shard_2', sub_target: null, gb_requested: 50, volume_display: 50, unit_display: 'GB', flow_tag: 'query', period_start: now, period_end: oneHourLater, replication_factor: 1, write_amplification: 1 }
+  ];
+
+  updateUI();
+}
+
+// Time filtering
+function getFilteredFlows() {
+  if (!state.timeFilter.active) {
+    return state.flows;
+  }
+
+  const filterStart = state.timeFilter.start ? new Date(state.timeFilter.start) : null;
+  const filterEnd = state.timeFilter.end ? new Date(state.timeFilter.end) : null;
+
+  return state.flows.filter(f => {
+    const flowStart = new Date(f.period_start);
+    const flowEnd = new Date(f.period_end);
+
+    // Flow overlaps with filter period if:
+    // flow starts before filter ends AND flow ends after filter starts
+    if (filterStart && filterEnd) {
+      return flowStart <= filterEnd && flowEnd >= filterStart;
+    } else if (filterStart) {
+      return flowEnd >= filterStart;
+    } else if (filterEnd) {
+      return flowStart <= filterEnd;
+    }
+
+    return true;
+  });
+}
+
+function applyTimeFilter() {
+  const startValue = document.getElementById('filterTimeStart').value;
+  const endValue = document.getElementById('filterTimeEnd').value;
+
+  if (!startValue && !endValue) {
+    alert('Please select at least one date (start or end)');
+    return;
+  }
+
+  state.timeFilter.start = startValue || null;
+  state.timeFilter.end = endValue || null;
+  state.timeFilter.active = true;
+
+  updateTimeFilterStatus();
+  updateUI();
+}
+
+function clearTimeFilter() {
+  state.timeFilter.start = null;
+  state.timeFilter.end = null;
+  state.timeFilter.active = false;
+
+  document.getElementById('filterTimeStart').value = '';
+  document.getElementById('filterTimeEnd').value = '';
+
+  updateTimeFilterStatus();
+  updateUI();
+}
+
+function updateTimeFilterStatus() {
+  const statusDiv = document.getElementById('timeFilterStatus');
+
+  if (state.timeFilter.active) {
+    const filtered = getFilteredFlows();
+    const total = state.flows.length;
+    statusDiv.textContent = `Showing ${filtered.length} of ${total} flows`;
+    statusDiv.style.color = '#67f2a2';
+  } else {
+    statusDiv.textContent = 'No time filter active';
+    statusDiv.style.color = '#90a3ff';
+  }
+}
+
+// UI update
+function updateUI() {
+  updateNodesList();
+  updateFlowsList();
+  updateDropdowns();
+  updateTimeFilterStatus();
+
+  if (state.viewMode === 'node-link') {
+    renderDiagram();
+  } else if (state.viewMode === 'sankey') {
+    renderSankeyDiagram();
+  } else if (state.viewMode === 'timeline') {
+    renderTimelineDiagram();
+  }
+}
+
+function updateNodesList() {
+  const list = document.getElementById('nodesList');
+  if (state.nodes.length === 0) {
+    list.innerHTML = '<div class="empty">No nodes yet</div>';
+    return;
+  }
+
+  list.innerHTML = state.nodes.map(n => `
+    <div class="item">
+      <div class="actions">
+        <button class="secondary" onclick="editNode('${n.id}')">Edit</button>
+        <button class="secondary" onclick="addSubNode('${n.id}')">+ Sub</button>
+        <button class="danger" onclick="deleteNode('${n.id}')">Delete</button>
+      </div>
+      <div class="title">
+        <span class="badge ${n.type}">${n.type}</span>
+        ${n.name}
+      </div>
+      <div class="meta">
+        ${n.tag ? `Tag: ${n.tag} | ` : ''}${n.capacity_mb ? `Capacity: ${formatSize(n.capacity_mb)}` : 'No capacity limit'}
+        ${(() => {
+          const baseUsed = n.base_used_mb || 0;
+          const subNodesUsed = n.subNodes.reduce((sum, s) => sum + (s.size_mb || 0), 0);
+          const totalUsed = baseUsed + subNodesUsed;
+          return totalUsed > 0 ? ` | Used: ${formatSize(totalUsed)}` : '';
+        })()}
+      </div>
+      ${n.subNodes.map(s => `
+        <div class="subnode">
+          <div class="actions" style="position:relative; float:right;">
+            <button class="secondary" style="padding:2px 6px; font-size:10px;" onclick="editSubNode('${n.id}', '${s.id}')">Edit</button>
+            <button class="danger" onclick="deleteSubNode('${n.id}', '${s.id}')">×</button>
+          </div>
+          <div class="title">${s.name}</div>
+          <div class="meta" style="font-size:10px; color:#7a8aaa; margin-top:2px;">
+            ${formatSize(s.size_mb || 0)}
+          </div>
+        </div>
+      `).join('')}
+    </div>
+  `).join('');
+}
+
+function updateFlowsList() {
+  const list = document.getElementById('flowsList');
+  if (state.flows.length === 0) {
+    list.innerHTML = '<div class="empty">No flows yet</div>';
+    return;
+  }
+
+  list.innerHTML = state.flows.map(f => {
+    const sourceLabel = f.sub_source ? `${f.source}:${f.sub_source}` : f.source;
+    const targetLabel = f.sub_target ? `${f.target}:${f.sub_target}` : f.target;
+
+    // Use original display units if available, otherwise fall back to GB
+    const volumeDisplay = f.volume_display !== undefined
+      ? `${f.volume_display} ${f.unit_display}`
+      : `${f.gb_requested} GB`;
+
+    return `
+      <div class="item">
+        <div class="actions">
+          <button class="danger" onclick="deleteFlow('${f.id}')">Delete</button>
+        </div>
+        <div class="title">${sourceLabel} → ${targetLabel}</div>
+        <div class="meta">
+          ${volumeDisplay}
+          ${f.flow_tag ? ` | ${f.flow_tag}` : ''}
+          ${f.replication_factor !== 1 ? ` | RF: ${f.replication_factor}` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function updateDropdowns() {
+  const sourceSelect = document.getElementById('flowSource');
+  const targetSelect = document.getElementById('flowTarget');
+
+  let options = '';
+  for (const node of state.nodes) {
+    options += `<option value="${node.id}">${node.name}</option>`;
+    for (const sub of node.subNodes) {
+      options += `<option value="${node.id}:${sub.id}">  └─ ${node.name}:${sub.name}</option>`;
+    }
+  }
+
+  sourceSelect.innerHTML = '<option value="">Select source...</option>' + options;
+  targetSelect.innerHTML = '<option value="">Select target...</option>' + options;
+}
+
+// D3 diagram rendering
+function renderDiagram() {
+  const svg = d3.select('#diagram');
+  svg.selectAll('*').remove();
+
+  const width = svg.node().parentElement.clientWidth;
+  const height = svg.node().parentElement.clientHeight;
+
+  svg.attr('width', width).attr('height', height);
+
+  // Use filtered flows
+  const visibleFlows = getFilteredFlows();
+
+  // Define arrow marker
+  svg.append('defs').append('marker')
+    .attr('id', 'arrowhead')
+    .attr('viewBox', '0 -5 10 10')
+    .attr('refX', 10)
+    .attr('refY', 0)
+    .attr('markerWidth', 6)
+    .attr('markerHeight', 6)
+    .attr('orient', 'auto')
+    .append('path')
+    .attr('d', 'M0,-5L10,0L0,5')
+    .attr('class', 'arrow');
+
+  // Build position map (includes parent nodes and packed sub-nodes)
+  const positionMap = new Map();
+
+  // Calculate optimal sub-node radius based on parent radius and number of sub-nodes
+  // Goal: maximize sub-node size while fitting all sub-nodes inside parent
+  function getSubNodeRadius(parentRadius, subNodeCount) {
+    if (subNodeCount === 0) return 0;
+    if (subNodeCount === 1) {
+      // Single node can take up most of the parent
+      return parentRadius * 0.65;
+    }
+    if (subNodeCount === 2) {
+      // Two nodes side by side
+      return parentRadius * 0.4;
+    }
+
+    // For multiple nodes arranged in a circle:
+    // We need to pack n circles of radius r_i around the edge of parent circle r_o
+    // The packing radius (center of sub-nodes from parent center) is: r_pack = r_o - r_i - padding
+    // The angle between adjacent sub-nodes is: θ = 2π/n
+    // The chord distance between adjacent sub-nodes is: 2 * r_pack * sin(θ/2)
+    // For sub-nodes to not overlap: 2 * r_pack * sin(θ/2) >= 2 * r_i
+    // Solving for r_i: r_i <= r_pack * sin(θ/2) = (r_o - r_i - padding) * sin(π/n)
+    // r_i <= (r_o - padding) * sin(π/n) / (1 + sin(π/n))
+
+    const padding = 5; // Minimum spacing
+    const theta = Math.PI / subNodeCount;
+    const sinTheta = Math.sin(theta);
+
+    let optimalRadius;
+
+    if (subNodeCount <= 8) {
+      // Single ring arrangement
+      optimalRadius = (parentRadius - padding) * sinTheta / (1 + sinTheta);
+    } else {
+      // For many nodes, use concentric circles - make nodes smaller
+      // Outer ring takes 2/3 of available space
+      const outerCount = Math.ceil(subNodeCount / 2);
+      const outerTheta = Math.PI / outerCount;
+      const outerSinTheta = Math.sin(outerTheta);
+      optimalRadius = (parentRadius - padding) * outerSinTheta / (1 + outerSinTheta) * 0.7;
+    }
+
+    // Constrain to reasonable bounds
+    const minRadius = 6;
+    const maxRadius = parentRadius * 0.5;
+
+    return Math.max(minRadius, Math.min(maxRadius, optimalRadius));
+  }
+
+  // Calculate node radius based on capacity (if storage type)
+  function getNodeRadius(node) {
+    // If user has manually resized via drag handle, use that
+    if (node.radius && node.manuallyResized) return node.radius;
+
+    // For storage nodes, scale based on capacity
+    if (node.type === 'storage' && node.capacity_mb) {
+      // Scale: 10TB -> 50px, 100TB -> 100px, 1PB -> 150px
+      // Using logarithmic scale for better visual distribution
+      const capacityTB = node.capacity_mb / 1048576; // Convert MB to TB
+      const minRadius = 40;
+      const maxRadius = 120;
+
+      // Log scale: log10(capacity in TB)
+      const logCapacity = Math.log10(Math.max(0.1, capacityTB));
+      // Map log scale from -1 (100GB) to 3 (1PB) -> radius 40 to 120
+      const normalizedLog = (logCapacity + 1) / 4; // Range 0 to 1
+      const radius = minRadius + (maxRadius - minRadius) * Math.min(1, Math.max(0, normalizedLog));
+
+      return Math.round(radius);
+    }
+
+    // Use existing radius if set, otherwise default
+    return node.radius || 50;
+  }
+
+  state.nodes.forEach(node => {
+    // Calculate radius based on capacity (respects manual resize)
+    const radius = getNodeRadius(node);
+    node.radius = radius;
+
+    positionMap.set(node.id, { x: node.x, y: node.y, node, radius: node.radius });
+
+    // Simple circle packing for sub-nodes inside parent
+    if (node.subNodes.length > 0) {
+      const subRadius = getSubNodeRadius(node.radius, node.subNodes.length);
+      const positions = packCircles(node.subNodes.length, node.radius, subRadius);
+      node.subNodes.forEach((sub, i) => {
+        const pos = positions[i];
+        const subX = node.x + pos.x;
+        const subY = node.y + pos.y;
+        positionMap.set(`${node.id}:${sub.id}`, {
+          x: subX,
+          y: subY,
+          node: sub,
+          parent: node,
+          radius: subRadius
+        });
+      });
+    }
+  });
+
+  // Circle packing function - fills parent circle more efficiently
+  function packCircles(count, parentRadius, subRadius) {
+    if (count === 0) return [];
+    if (count === 1) return [{ x: 0, y: 0 }];
+
+    const positions = [];
+
+    // For small counts, arrange in a circle
+    if (count <= 8) {
+      const angleStep = (Math.PI * 2) / count;
+      // Pack closer to edge but leave padding
+      const packRadius = Math.max(0, parentRadius - subRadius - 5);
+
+      for (let i = 0; i < count; i++) {
+        const angle = angleStep * i - Math.PI / 2;
+        positions.push({
+          x: Math.cos(angle) * packRadius,
+          y: Math.sin(angle) * packRadius
+        });
+      }
+    } else {
+      // For larger counts, use concentric circles
+      const innerCount = Math.ceil(count / 2);
+      const outerCount = count - innerCount;
+
+      // Outer ring
+      const outerRadius = Math.max(0, parentRadius - subRadius - 5);
+      const outerAngleStep = (Math.PI * 2) / outerCount;
+      for (let i = 0; i < outerCount; i++) {
+        const angle = outerAngleStep * i - Math.PI / 2;
+        positions.push({
+          x: Math.cos(angle) * outerRadius,
+          y: Math.sin(angle) * outerRadius
+        });
+      }
+
+      // Inner ring
+      const innerRadius = outerRadius * 0.5;
+      const innerAngleStep = (Math.PI * 2) / innerCount;
+      for (let i = 0; i < innerCount; i++) {
+        const angle = innerAngleStep * i - Math.PI / 2 + (Math.PI / innerCount); // Offset for better packing
+        positions.push({
+          x: Math.cos(angle) * innerRadius,
+          y: Math.sin(angle) * innerRadius
+        });
+      }
+    }
+
+    return positions;
+  }
+
+  // Helper function to calculate intersection point on circle edge
+  function getCircleIntersection(x1, y1, x2, y2, radius) {
+    // Calculate angle from (x2, y2) to (x1, y1)
+    const dx = x1 - x2;
+    const dy = y1 - y2;
+    const angle = Math.atan2(dy, dx);
+
+    // Return point on circle edge
+    return {
+      x: x2 + radius * Math.cos(angle),
+      y: y2 + radius * Math.sin(angle)
+    };
+  }
+
+  // Draw links
+  svg.append('g').selectAll('.link')
+    .data(visibleFlows)
+    .enter().append('path')
+    .attr('class', 'link')
+    .attr('marker-end', 'url(#arrowhead)')
+    .attr('d', d => {
+      const source = positionMap.get(d.sourceId);
+      const target = positionMap.get(d.targetId);
+      if (!source || !target) return '';
+
+      // Calculate intersection points on circle edges
+      const sourceEdge = getCircleIntersection(target.x, target.y, source.x, source.y, source.radius);
+      const targetEdge = getCircleIntersection(source.x, source.y, target.x, target.y, target.radius);
+
+      return `M${sourceEdge.x},${sourceEdge.y} L${targetEdge.x},${targetEdge.y}`;
+    })
+    .attr('stroke-width', d => Math.max(2, Math.min(10, d.gb_requested / 20)));
+
+  // Draw link labels
+  svg.append('g').selectAll('.link-label')
+    .data(visibleFlows)
+    .enter().append('text')
+    .attr('class', 'link-label')
+    .attr('x', d => {
+      const source = positionMap.get(d.sourceId);
+      const target = positionMap.get(d.targetId);
+      if (!source || !target) return 0;
+      return (source.x + target.x) / 2;
+    })
+    .attr('y', d => {
+      const source = positionMap.get(d.sourceId);
+      const target = positionMap.get(d.targetId);
+      if (!source || !target) return 0;
+      return (source.y + target.y) / 2 - 5;
+    })
+    .text(d => {
+      // Use original display units if available, otherwise fall back to GB
+      const volumeDisplay = d.volume_display !== undefined
+        ? `${d.volume_display} ${d.unit_display}`
+        : `${d.gb_requested} GB`;
+      return `${volumeDisplay}${d.flow_tag ? ' (' + d.flow_tag + ')' : ''}`;
+    });
+
+  // Draw parent nodes
+  const nodeGroups = svg.append('g').selectAll('.node')
+    .data(state.nodes)
+    .enter().append('g')
+    .attr('class', d => `node ${d.type}`)
+    .attr('transform', d => `translate(${d.x},${d.y})`)
+    .call(d3.drag()
+      .on('start', dragStarted)
+      .on('drag', dragged)
+      .on('end', dragEnded));
+
+  nodeGroups.append('circle')
+    .attr('class', 'main-circle')
+    .attr('r', d => d.radius || 50);
+
+  // Add resize handle (small circle at bottom-right)
+  nodeGroups.append('circle')
+    .attr('class', 'resize-handle')
+    .attr('cx', d => (d.radius || 50) * 0.7)
+    .attr('cy', d => (d.radius || 50) * 0.7)
+    .attr('r', 6)
+    .attr('fill', '#4a5a8a')
+    .attr('stroke', '#e9eef6')
+    .attr('stroke-width', 1.5)
+    .attr('cursor', 'nwse-resize')
+    .on('mousedown', function(event, d) {
+      event.stopPropagation();
+      const startRadius = d.radius || 50;
+      const startX = event.x;
+      const startY = event.y;
+
+      function resize(e) {
+        const dx = e.x - startX;
+        const dy = e.y - startY;
+        const delta = Math.sqrt(dx * dx + dy * dy) * Math.sign(dx + dy);
+        d.radius = Math.max(30, Math.min(150, startRadius + delta));
+        d.manuallyResized = true; // Mark as manually resized
+        renderDiagram();
+      }
+
+      function stopResize() {
+        d3.select(window).on('mousemove.resize', null).on('mouseup.resize', null);
+      }
+
+      d3.select(window)
+        .on('mousemove.resize', resize)
+        .on('mouseup.resize', stopResize);
+    });
+
+  // Node name - position above the circle, always visible
+  nodeGroups.append('text')
+    .attr('dy', d => -(d.radius || 50) - 8)
+    .attr('text-anchor', 'middle')
+    .attr('font-size', '13px')
+    .attr('font-weight', '600')
+    .attr('fill', '#e9eef6')
+    .text(d => d.name);
+
+  // Node type label - smaller text below the name
+  nodeGroups.append('text')
+    .attr('dy', d => -(d.radius || 50) + 5)
+    .attr('text-anchor', 'middle')
+    .attr('font-size', '10px')
+    .attr('fill', '#90a3ff')
+    .text(d => d.type);
+
+  // Draw sub-nodes packed inside parent
+  nodeGroups.each(function(d) {
+    if (d.subNodes.length > 0) {
+      const group = d3.select(this);
+      const parentRadius = d.radius || 50;
+      const subRadius = getSubNodeRadius(parentRadius, d.subNodes.length);
+      const positions = packCircles(d.subNodes.length, parentRadius, subRadius);
+
+      d.subNodes.forEach((sub, i) => {
+        const pos = positions[i];
+
+        const subGroup = group.append('g')
+          .attr('class', `subnode-circle ${d.type}`)
+          .attr('transform', `translate(${pos.x},${pos.y})`)
+          .attr('data-parent-id', d.id)
+          .attr('data-sub-id', sub.id)
+          .call(d3.drag()
+            .on('start', subNodeDragStarted)
+            .on('drag', subNodeDragged)
+            .on('end', subNodeDragEnded));
+
+        subGroup.append('circle')
+          .attr('r', subRadius);
+
+        // Adjust text size based on sub-node size
+        const fontSize = Math.max(8, Math.min(11, subRadius * 0.8));
+
+        // Sub-node name
+        subGroup.append('text')
+          .attr('dy', fontSize * 0.15)
+          .attr('text-anchor', 'middle')
+          .attr('font-size', `${fontSize}px`)
+          .text(sub.name.length > 6 ? sub.name.substring(0, 5) : sub.name);
+
+        // Sub-node size label (if it has size)
+        if (sub.size_mb) {
+          const sizeFontSize = Math.max(6, fontSize * 0.7);
+          let sizeLabel;
+          if (sub.size_mb >= 1073741824) sizeLabel = `${(sub.size_mb / 1073741824).toFixed(0)}PB`;
+          else if (sub.size_mb >= 1048576) sizeLabel = `${(sub.size_mb / 1048576).toFixed(0)}TB`;
+          else if (sub.size_mb >= 1024) sizeLabel = `${(sub.size_mb / 1024).toFixed(0)}GB`;
+          else sizeLabel = `${sub.size_mb.toFixed(0)}MB`;
+
+          subGroup.append('text')
+            .attr('dy', fontSize * 0.15 + sizeFontSize + 2)
+            .attr('text-anchor', 'middle')
+            .attr('font-size', `${sizeFontSize}px`)
+            .attr('fill', '#90a3ff')
+            .text(sizeLabel);
+        }
+      });
+    }
+  });
+
+  // Sub-node drag handlers
+  let draggedSubNode = null;
+  let draggedFromParent = null;
+  let dragStartX = 0;
+  let dragStartY = 0;
+
+  function subNodeDragStarted(event) {
+    const subGroup = d3.select(this);
+    subGroup.raise().classed('dragging', true);
+
+    draggedFromParent = subGroup.attr('data-parent-id');
+    draggedSubNode = subGroup.attr('data-sub-id');
+
+    // Store the initial position of the sub-node (relative to parent)
+    const parent = state.nodes.find(n => n.id === draggedFromParent);
+    if (parent) {
+      const subNodeData = parent.subNodes.find(s => s.id === draggedSubNode);
+      const subIndex = parent.subNodes.indexOf(subNodeData);
+      const parentRadius = parent.radius || 50;
+      const subRadius = getSubNodeRadius(parentRadius, parent.subNodes.length);
+      const positions = packCircles(parent.subNodes.length, parentRadius, subRadius);
+      const pos = positions[subIndex];
+      dragStartX = pos.x;
+      dragStartY = pos.y;
+    }
+
+    event.sourceEvent.stopPropagation();
+  }
+
+  function subNodeDragged(event) {
+    const subGroup = d3.select(this);
+    const parent = state.nodes.find(n => n.id === draggedFromParent);
+    if (!parent) return;
+
+    // Calculate new position relative to parent (initial position + drag delta)
+    const newX = dragStartX + event.dx;
+    const newY = dragStartY + event.dy;
+
+    // Get absolute position
+    const absoluteX = parent.x + newX;
+    const absoluteY = parent.y + newY;
+
+    // Update visual position (relative to parent)
+    subGroup.attr('transform', `translate(${newX},${newY})`);
+
+    // Store for drag end
+    dragStartX = newX;
+    dragStartY = newY;
+
+    // Check if hovering over another parent node
+    let hoverTarget = null;
+    for (const node of state.nodes) {
+      if (node.id === draggedFromParent) continue; // Skip original parent
+      const dist = Math.sqrt(Math.pow(absoluteX - node.x, 2) + Math.pow(absoluteY - node.y, 2));
+      if (dist < (node.radius || 50)) {
+        hoverTarget = node;
+        break;
+      }
+    }
+
+    // Highlight target node
+    svg.selectAll('.node').classed('drop-target', false);
+    if (hoverTarget) {
+      svg.selectAll('.node').filter(n => n.id === hoverTarget.id).classed('drop-target', true);
+    }
+  }
+
+  function subNodeDragEnded(event) {
+    const subGroup = d3.select(this);
+    subGroup.classed('dragging', false);
+
+    const parent = state.nodes.find(n => n.id === draggedFromParent);
+    if (!parent) return;
+
+    // Get absolute position using the final drag position
+    const absoluteX = parent.x + dragStartX;
+    const absoluteY = parent.y + dragStartY;
+
+    // Find target parent node
+    let targetParent = null;
+    for (const node of state.nodes) {
+      if (node.id === draggedFromParent) continue;
+      const dist = Math.sqrt(Math.pow(absoluteX - node.x, 2) + Math.pow(absoluteY - node.y, 2));
+      if (dist < (node.radius || 50)) {
+        targetParent = node;
+        break;
+      }
+    }
+
+    // Remove highlight
+    svg.selectAll('.node').classed('drop-target', false);
+
+    if (targetParent) {
+      // Move sub-node to new parent
+      const subNode = parent.subNodes.find(s => s.id === draggedSubNode);
+      if (subNode) {
+        // Check if name already exists in target
+        if (targetParent.subNodes.find(s => s.name === subNode.name)) {
+          alert(`Sub-node "${subNode.name}" already exists in ${targetParent.name}`);
+        } else {
+          // Remove from old parent
+          parent.subNodes = parent.subNodes.filter(s => s.id !== draggedSubNode);
+
+          // Add to new parent
+          targetParent.subNodes.push(subNode);
+
+          // Update flows that reference this sub-node
+          state.flows.forEach(f => {
+            if (f.sourceId === `${draggedFromParent}:${draggedSubNode}`) {
+              f.sourceId = `${targetParent.id}:${draggedSubNode}`;
+              f.source = targetParent.name;
+            }
+            if (f.targetId === `${draggedFromParent}:${draggedSubNode}`) {
+              f.targetId = `${targetParent.id}:${draggedSubNode}`;
+              f.target = targetParent.name;
+            }
+          });
+
+          updateUI();
+        }
+      }
+    } else {
+      // Snap back to original parent
+      renderDiagram();
+    }
+
+    draggedSubNode = null;
+    draggedFromParent = null;
+  }
+
+  function dragStarted(event, d) {
+    d3.select(this).raise();
+  }
+
+  function dragged(event, d) {
+    d.x += event.dx;
+    d.y += event.dy;
+    d3.select(this).attr('transform', `translate(${d.x},${d.y})`);
+
+    // Update position map for this node and its sub-nodes
+    const parentRadius = d.radius || 50;
+    positionMap.set(d.id, { x: d.x, y: d.y, node: d, radius: parentRadius });
+
+    if (d.subNodes.length > 0) {
+      const subRadius = getSubNodeRadius(parentRadius, d.subNodes.length);
+      const positions = packCircles(d.subNodes.length, parentRadius, subRadius);
+      d.subNodes.forEach((sub, i) => {
+        const pos = positions[i];
+        positionMap.set(`${d.id}:${sub.id}`, {
+          x: d.x + pos.x,
+          y: d.y + pos.y,
+          node: sub,
+          parent: d,
+          radius: subRadius
+        });
+      });
+    }
+
+    // Update connected links
+    svg.selectAll('.link').attr('d', linkData => {
+      const source = positionMap.get(linkData.sourceId);
+      const target = positionMap.get(linkData.targetId);
+      if (!source || !target) return '';
+
+      // Calculate intersection points on circle edges
+      const sourceEdge = getCircleIntersection(target.x, target.y, source.x, source.y, source.radius);
+      const targetEdge = getCircleIntersection(source.x, source.y, target.x, target.y, target.radius);
+
+      return `M${sourceEdge.x},${sourceEdge.y} L${targetEdge.x},${targetEdge.y}`;
+    });
+
+    svg.selectAll('.link-label').each(function(linkData) {
+      const source = positionMap.get(linkData.sourceId);
+      const target = positionMap.get(linkData.targetId);
+      if (!source || !target) return;
+      d3.select(this)
+        .attr('x', (source.x + target.x) / 2)
+        .attr('y', (source.y + target.y) / 2 - 5);
+    });
+  }
+
+  function dragEnded(event, d) {
+    // Position saved in state
+  }
+}
+
+// Sankey diagram rendering
+function renderSankeyDiagram() {
+  const svg = d3.select('#diagram');
+  svg.style('display', 'none');
+
+  const sankeyDiv = document.getElementById('sankeyDiagram');
+  sankeyDiv.style.display = 'block';
+
+  const visibleFlows = getFilteredFlows();
+
+  if (visibleFlows.length === 0) {
+    sankeyDiv.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#667;font-size:14px;">No flows to display (check time filter)</div>';
+    return;
+  }
+
+  // Build nodes list - include both parent nodes and sub-nodes as separate Sankey nodes
+  const nodeLabels = [];
+  const nodeIds = new Map(); // Map node ID to Sankey index
+
+  state.nodes.forEach(node => {
+    const idx = nodeLabels.length;
+    nodeIds.set(node.id, idx);
+    nodeLabels.push(node.name);
+
+    // Add sub-nodes
+    node.subNodes.forEach(sub => {
+      const subIdx = nodeLabels.length;
+      nodeIds.set(`${node.id}:${sub.id}`, subIdx);
+      nodeLabels.push(`${node.name}:${sub.name}`);
+    });
+  });
+
+  // Build links
+  const sources = [];
+  const targets = [];
+  const values = [];
+  const labels = [];
+  const colors = [];
+
+  visibleFlows.forEach(flow => {
+    const sourceIdx = nodeIds.get(flow.sourceId);
+    const targetIdx = nodeIds.get(flow.targetId);
+
+    if (sourceIdx !== undefined && targetIdx !== undefined) {
+      sources.push(sourceIdx);
+      targets.push(targetIdx);
+      values.push(flow.gb_requested);
+      labels.push(flow.flow_tag || '');
+
+      // Color based on flow tag
+      if (flow.flow_tag === 'delete') {
+        colors.push('rgba(255, 100, 100, 0.4)');
+      } else if (flow.flow_tag === 'etl') {
+        colors.push('rgba(100, 150, 255, 0.4)');
+      } else if (flow.flow_tag === 'query') {
+        colors.push('rgba(100, 255, 150, 0.4)');
+      } else {
+        colors.push('rgba(150, 150, 200, 0.4)');
+      }
+    }
+  });
+
+  // Color nodes based on type
+  const nodeColors = state.nodes.flatMap(node => {
+    const colors = [];
+    // Parent node color
+    if (node.type === 'storage') {
+      colors.push('rgba(45, 90, 45, 0.8)');
+    } else {
+      colors.push('rgba(42, 58, 106, 0.8)');
+    }
+    // Sub-node colors (inherit from parent)
+    node.subNodes.forEach(() => {
+      if (node.type === 'storage') {
+        colors.push('rgba(45, 90, 45, 0.8)');
+      } else {
+        colors.push('rgba(42, 58, 106, 0.8)');
+      }
+    });
+    return colors;
+  });
+
+  const data = [{
+    type: "sankey",
+    orientation: "h",
+    node: {
+      pad: 15,
+      thickness: 20,
+      line: {
+        color: "#1e2a4a",
+        width: 2
+      },
+      label: nodeLabels,
+      color: nodeColors,
+      customdata: nodeLabels.map((label, i) => {
+        // Find the node info for hover text
+        for (const node of state.nodes) {
+          if (nodeIds.get(node.id) === i) {
+            const baseUsed = node.base_used_mb || 0;
+            const subNodesUsed = node.subNodes.reduce((sum, s) => sum + (s.size_mb || 0), 0);
+            const totalUsed = baseUsed + subNodesUsed;
+            return `${label}<br>Type: ${node.type}<br>Used: ${formatSize(totalUsed)}${node.capacity_mb ? `<br>Capacity: ${formatSize(node.capacity_mb)}` : ''}`;
+          }
+          for (const sub of node.subNodes) {
+            if (nodeIds.get(`${node.id}:${sub.id}`) === i) {
+              return `${label}<br>Size: ${formatSize(sub.size_mb || 0)}`;
+            }
+          }
+        }
+        return label;
+      }),
+      hovertemplate: '%{customdata}<extra></extra>'
+    },
+    link: {
+      source: sources,
+      target: targets,
+      value: values,
+      color: colors,
+      label: labels,
+      customdata: visibleFlows.map(f => {
+        const volumeDisplay = f.volume_display !== undefined
+          ? `${f.volume_display} ${f.unit_display}`
+          : `${f.gb_requested} GB`;
+        return `${volumeDisplay}${f.flow_tag ? ` (${f.flow_tag})` : ''}<br>Replication: ${f.replication_factor || 1}<br>Write Amp: ${f.write_amplification || 1}`;
+      }),
+      hovertemplate: '%{customdata}<extra></extra>'
+    }
+  }];
+
+  const layout = {
+    font: {
+      size: 12,
+      color: '#e9eef6',
+      family: 'system-ui, -apple-system, sans-serif'
+    },
+    paper_bgcolor: '#0b1020',
+    plot_bgcolor: '#0b1020',
+    margin: { t: 40, b: 40, l: 40, r: 40 }
+  };
+
+  const config = {
+    responsive: true,
+    displayModeBar: true,
+    displaylogo: false,
+    modeBarButtonsToRemove: ['lasso2d', 'select2d']
+  };
+
+  Plotly.newPlot('sankeyDiagram', data, layout, config);
+}
+
+// Timeline/Gantt diagram rendering
+function renderTimelineDiagram() {
+  const svg = d3.select('#diagram');
+  svg.style('display', 'none');
+
+  const sankeyDiv = document.getElementById('sankeyDiagram');
+  sankeyDiv.style.display = 'none';
+
+  const timelineDiv = document.getElementById('timelineDiagram');
+  timelineDiv.style.display = 'block';
+
+  const visibleFlows = getFilteredFlows();
+
+  if (visibleFlows.length === 0) {
+    timelineDiv.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#667;font-size:14px;">No flows to display (check time filter)</div>';
+    return;
+  }
+
+  // Build Gantt chart data
+  // Group flows by source-target pair
+  const tasks = visibleFlows.map(flow => {
+    const sourceLabel = flow.sub_source ? `${flow.source}:${flow.sub_source}` : flow.source;
+    const targetLabel = flow.sub_target ? `${flow.target}:${flow.sub_target}` : flow.target;
+    const taskName = `${sourceLabel} → ${targetLabel}`;
+
+    const volumeDisplay = flow.volume_display !== undefined
+      ? `${flow.volume_display} ${flow.unit_display}`
+      : `${flow.gb_requested} GB`;
+
+    return {
+      Task: taskName,
+      Start: flow.period_start,
+      Finish: flow.period_end,
+      Resource: flow.flow_tag || 'default',
+      Volume: volumeDisplay,
+      GB: flow.gb_requested
+    };
+  });
+
+  const data = [{
+    type: 'bar',
+    x: tasks.map(t => {
+      const start = new Date(t.Start);
+      const finish = new Date(t.Finish);
+      return finish - start;
+    }),
+    y: tasks.map(t => t.Task),
+    base: tasks.map(t => new Date(t.Start)),
+    orientation: 'h',
+    marker: {
+      color: tasks.map(t => {
+        // Color by flow tag
+        if (t.Resource === 'delete') return 'rgba(255, 100, 100, 0.7)';
+        if (t.Resource === 'etl') return 'rgba(100, 150, 255, 0.7)';
+        if (t.Resource === 'query') return 'rgba(100, 255, 150, 0.7)';
+        return 'rgba(150, 150, 200, 0.7)';
+      }),
+      line: {
+        color: tasks.map(t => {
+          if (t.Resource === 'delete') return 'rgba(255, 100, 100, 1)';
+          if (t.Resource === 'etl') return 'rgba(100, 150, 255, 1)';
+          if (t.Resource === 'query') return 'rgba(100, 255, 150, 1)';
+          return 'rgba(150, 150, 200, 1)';
+        }),
+        width: 2
+      }
+    },
+    customdata: tasks.map(t =>
+      `${t.Task}<br>Volume: ${t.Volume}<br>Tag: ${t.Resource}<br>Start: ${new Date(t.Start).toLocaleString()}<br>End: ${new Date(t.Finish).toLocaleString()}`
+    ),
+    hovertemplate: '%{customdata}<extra></extra>',
+    text: tasks.map(t => t.Volume),
+    textposition: 'inside',
+    insidetextanchor: 'middle'
+  }];
+
+  const layout = {
+    title: {
+      text: 'Flow Timeline (Gantt Chart)',
+      font: { color: '#e9eef6', size: 16 }
+    },
+    xaxis: {
+      type: 'date',
+      title: 'Time',
+      color: '#e9eef6',
+      gridcolor: '#1e2a4a'
+    },
+    yaxis: {
+      title: 'Flow',
+      color: '#e9eef6',
+      gridcolor: '#1e2a4a',
+      automargin: true
+    },
+    font: {
+      size: 12,
+      color: '#e9eef6',
+      family: 'system-ui, -apple-system, sans-serif'
+    },
+    paper_bgcolor: '#0b1020',
+    plot_bgcolor: '#0b1020',
+    margin: { t: 60, b: 60, l: 200, r: 40 },
+    showlegend: false
+  };
+
+  const config = {
+    responsive: true,
+    displayModeBar: true,
+    displaylogo: false,
+    modeBarButtonsToRemove: ['lasso2d', 'select2d']
+  };
+
+  Plotly.newPlot('timelineDiagram', data, layout, config);
+}
+
+function toggleView() {
+  if (state.viewMode === 'node-link') {
+    state.viewMode = 'sankey';
+    document.getElementById('btnToggleView').textContent = 'Switch to Timeline';
+    document.getElementById('diagram').style.display = 'none';
+    document.getElementById('timelineDiagram').style.display = 'none';
+    renderSankeyDiagram();
+  } else if (state.viewMode === 'sankey') {
+    state.viewMode = 'timeline';
+    document.getElementById('btnToggleView').textContent = 'Switch to Node-Link';
+    document.getElementById('sankeyDiagram').style.display = 'none';
+    document.getElementById('diagram').style.display = 'none';
+    renderTimelineDiagram();
+  } else {
+    state.viewMode = 'node-link';
+    document.getElementById('btnToggleView').textContent = 'Switch to Sankey';
+    document.getElementById('sankeyDiagram').style.display = 'none';
+    document.getElementById('timelineDiagram').style.display = 'none';
+    document.getElementById('diagram').style.display = 'block';
+    renderDiagram();
+  }
+}
+
+// Event listeners
+document.getElementById('btnAddNode').addEventListener('click', addNode);
+document.getElementById('btnAddFlow').addEventListener('click', addFlow);
+document.getElementById('btnApplyTimeFilter').addEventListener('click', applyTimeFilter);
+document.getElementById('btnClearTimeFilter').addEventListener('click', clearTimeFilter);
+document.getElementById('btnExportCSV').addEventListener('click', exportCSV);
+document.getElementById('btnImportCSV').addEventListener('click', importCSV);
+document.getElementById('btnExportJSON').addEventListener('click', exportJSON);
+document.getElementById('btnImportJSON').addEventListener('click', importJSON);
+document.getElementById('btnClear').addEventListener('click', clearAll);
+document.getElementById('btnSample').addEventListener('click', loadSample);
+document.getElementById('btnToggleView').addEventListener('click', toggleView);
+
+// Allow Enter key to add nodes
+document.getElementById('nodeName').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') addNode();
+});
+
+// Allow Enter key to add flows
+document.getElementById('flowVolume').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') addFlow();
+});
+
+// Allow Enter key in modals
+document.getElementById('editNodeName').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') saveEditNode();
+});
+document.getElementById('addSubNodeName').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') saveAddSubNode();
+});
+document.getElementById('editSubNodeName').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') saveEditSubNode();
+});
+
+// Close modals on Escape key
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    closeEditNodeModal();
+    closeAddSubNodeModal();
+    closeEditSubNodeModal();
+  }
+});
+
+// Close modals when clicking outside
+document.getElementById('editNodeModal').addEventListener('click', (e) => {
+  if (e.target.id === 'editNodeModal') closeEditNodeModal();
+});
+document.getElementById('addSubNodeModal').addEventListener('click', (e) => {
+  if (e.target.id === 'addSubNodeModal') closeAddSubNodeModal();
+});
+document.getElementById('editSubNodeModal').addEventListener('click', (e) => {
+  if (e.target.id === 'editSubNodeModal') closeEditSubNodeModal();
+});
+
+// Initial render
+window.addEventListener('resize', () => renderDiagram());
+loadSample();
+</script>
+</body>
+</html>
